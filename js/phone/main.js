@@ -80,6 +80,7 @@ function onMsg(m) {
       if ('pin' in m) pinBar(m);
       if ('btn' in m) relabel(m);
       if ('rod' in m) rodSay?.(m);
+      if ('goal' in m) goalSay?.(m);
       if ('map' in m) { screen.map = { ...screen.map, ...m.map }; miniMap?.redraw(); } // e.g. the grenade's aim marker
       if ('lit' in m) { const b = document.querySelector(`[data-b="${CSS.escape(m.lit)}"]`); b?.classList.toggle('lit', !!m.on); b?.classList.toggle('off', !m.on); } // e.g. Burger Boys' PISS button once the bar is full
       break;
@@ -343,6 +344,7 @@ function renderScreen() {
     else if (s.kind === 'touchpad') renderTouchpad(s, el);
     else if (s.kind === 'gyro') renderGyro(s, el);
     else if (s.kind === 'rod') renderRod(s, el);
+    else if (s.kind === 'goal') renderGoal(s, el);
     else renderButtons(s, el);
     if (s.practice) practiceStrip(s, el);
   }
@@ -350,7 +352,7 @@ function renderScreen() {
 
 // which way the phone should be held for a screen: live game pads play sideways (a pad can ask with
 // { hold: 'portrait' | 'landscape' }); menus, prompts and the dice roll work either way
-const SIDEWAYS_KINDS = new Set(['stick', 'gyro', 'tilt', 'touchpad']);
+const SIDEWAYS_KINDS = new Set(['stick', 'gyro', 'tilt', 'touchpad', 'goal']);
 function padOrientation(s) {
   if (s?.t !== 'pad') return null;
   if (s.hold === 'portrait' || s.hold === 'landscape') return s.hold;
@@ -724,6 +726,74 @@ function renderTouchpad(s, el) {
   layout();
   addEventListener('resize', layout);
   tiltStop = () => removeEventListener('resize', layout);
+}
+
+// Penalty pad (MK Doms): the goal mouth drawn sideways across the phone. Kickers touch / drag to put
+// their marker where they want to shoot and press SHOOT to lock it in; the keeper drags a glove (its
+// size is pad.glove, a fraction of the goal's width) during the slow-mo. Touches anywhere round the goal
+// count, clamped to the frame, so the corners are easy to reach. The TV says what this phone is doing with
+// padx { goal: { role, rd, t, x, y, msg } }: role is kick | locked | keepwait | keep | watch | result | wait.
+// Sends { b: 'aim', x, y } (0..1 across / down the goal) while dragging and { b: 'shot', x, y } on SHOOT.
+let goalSay = null;
+const GOAL_ROLE = {
+  kick: ['PICK YOUR SPOT', 'Touch the goal, then SHOOT'], locked: ['LOCKED IN', 'Wait for the others…'],
+  keepwait: ["YOU'RE IN GOALS", "No peeking at anyone's phone"], keep: ['SLOW-MO! DRAG THE GLOVE', 'Cover where the shots are going'],
+  watch: ['WATCH THE TV', 'Here comes the slow-mo'], result: ['', ''], wait: ['', 'Watch the TV'],
+};
+function renderGoal(s, el) {
+  const label = s.buttons?.[0]?.label || '⚽ SHOOT';
+  el.innerHTML = `<div class="goalpad"><div class="stickhead"><b id="gpHead">${esc(s.title)}</b> <span class="dim" id="gpSub">${esc(s.body || '')}</span>${SIDEWAYS}</div>
+    <div class="gpzone" id="gpzone"><div class="gpbox" id="gpbox"><div class="gpnet"></div><div class="gpdot" id="gpdot"></div><div class="gpglove" id="gpglove"><span>🧤</span></div></div><div class="gpgrass"></div></div>
+    <div class="gpside"><div class="gptime" id="gptime"></div><div class="gpmsg" id="gpmsg">Watch the TV</div><button id="gpgo" class="go hidden">${esc(label)}</button></div></div>`;
+  const zone = $('gpzone'), box = $('gpbox'), dot = $('gpdot'), glove = $('gpglove'), go = $('gpgo'), msg = $('gpmsg'), tEl = $('gptime');
+  let role = 'wait', rd = -1, x = 0.5, y = 0.5, sid = null, lastSent = 0, endAt = 0;
+  const fit = () => { // the biggest 3:1 goal that fits the zone
+    const r = zone.getBoundingClientRect();
+    let w = r.width - 30, h = w / 3; if (h > r.height * 0.78 - 14) { h = r.height * 0.78 - 14; w = h * 3; }
+    box.style.width = w + 'px'; box.style.height = h + 'px';
+    const g = Math.max(40, w * 2 * (s.glove || 0.14)); glove.style.width = glove.style.height = g + 'px';
+  };
+  const place = () => { for (const d of [dot, glove]) { d.style.left = x * 100 + '%'; d.style.top = y * 100 + '%'; } };
+  const draw = () => {
+    const [head, sub] = GOAL_ROLE[role] || ['', ''];
+    $('gpHead').textContent = head || s.title; $('gpSub').textContent = sub;
+    dot.style.display = role === 'kick' || role === 'locked' ? 'block' : 'none';
+    dot.classList.toggle('locked', role === 'locked');
+    glove.style.display = role === 'keep' ? 'block' : 'none';
+    go.classList.toggle('hidden', role !== 'kick');
+    zone.classList.toggle('live', role === 'kick' || role === 'keep');
+    msg.classList.toggle('hidden', role === 'kick');
+    msg.textContent = role === 'locked' ? '✔ Locked in' : role === 'keepwait' ? "🧤 You're in goals" : role === 'keep' ? '🧤 Drag the glove!' : role === 'watch' ? '📺 Watch the TV' : (msg.dataset.say || '📺 Watch the TV');
+    place();
+  };
+  const tick = setInterval(() => { const left = Math.max(0, (endAt - Date.now()) / 1000); tEl.textContent = (role === 'kick' || role === 'keep' || role === 'keepwait' || role === 'locked') && left > 0 ? Math.ceil(left) : ''; }, 100);
+  const at = (e) => { const r = box.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
+  const live = () => role === 'kick' || role === 'keep';
+  const aim = (e, force) => {
+    [x, y] = at(e); place();
+    const now = Date.now();
+    if (force || now - lastSent > 40) { lastSent = now; sendFast({ t: 'in', id: s.id, b: 'aim', x: +x.toFixed(3), y: +y.toFixed(3) }); }
+  };
+  zone.onpointerdown = (e) => { if (!live()) return; e.preventDefault(); sid = e.pointerId; zone.setPointerCapture(sid); aim(e, true); buzz(10); };
+  zone.onpointermove = (e) => { if (e.pointerId === sid && live()) aim(e); };
+  zone.onpointerup = zone.onpointercancel = (e) => { if (e.pointerId === sid) { sid = null; if (live()) send({ t: 'in', id: s.id, b: 'aim', x: +x.toFixed(3), y: +y.toFixed(3) }); } };
+  go.onpointerdown = (e) => { e.preventDefault(); if (role !== 'kick') return; send({ t: 'in', id: s.id, b: 'shot', x: +x.toFixed(3), y: +y.toFixed(3) }); buzz([30, 30, 60]); role = 'locked'; draw(); };
+  goalSay = (m) => {
+    const g = m.goal || {};
+    const was = role;
+    if (g.rd !== rd) { rd = g.rd; x = Number(g.x ?? 0.5); y = Number(g.y ?? 0.5); }
+    // don't let a resync undo a SHOOT the TV hasn't heard yet
+    if (!(was === 'locked' && g.role === 'kick')) role = g.role || 'wait';
+    if (role === 'keep' && was !== 'keep') { x = Number(g.x ?? 0.5); y = Number(g.y ?? 0.5); buzz([50, 30, 50]); }
+    if (role === 'kick' && was !== 'kick' && was !== 'locked') buzz(40);
+    if (g.t) endAt = Date.now() + g.t * 1000;
+    msg.dataset.say = g.msg || '';
+    draw();
+  };
+  fit(); draw();
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null; ro?.observe(zone);
+  addEventListener('resize', fit);
+  tiltStop = () => { clearInterval(tick); ro?.disconnect(); removeEventListener('resize', fit); goalSay = null; };
 }
 
 // Gyro aiming (Zombies vs Plants): point the phone at the TV like a spud gun. Uses the phone's own

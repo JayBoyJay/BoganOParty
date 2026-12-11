@@ -202,6 +202,24 @@
   .gyrobtns #gyroshoot.dn { transform: scale(0.94); filter: brightness(1.3); }
   .gyrosmall { display: flex; gap: 8px; flex-wrap: wrap; } .gyrosmall button { flex: 1; padding: 8px 6px; font-size: 14px; }
   @media (orientation: portrait) { .gyropad { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; } .gyrobtns { min-height: 40vh; } }
+  /* MK Doms penalty pad: a goal across the phone, a SHOOT button beside it */
+  .goalpad { display: grid; grid-template-columns: 1.9fr 1fr; grid-template-rows: auto 1fr; gap: 10px; }
+  .gpzone { position: relative; border-radius: 18px; background: linear-gradient(180deg, #24364c, #16222f); border: 1px solid var(--line); touch-action: none; overflow: hidden; min-height: 140px; }
+  .gpzone.live { box-shadow: inset 0 0 0 3px var(--pc); }
+  .gpbox { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); background: rgba(10,16,24,0.55); box-sizing: content-box; border: 7px solid #fff; border-bottom: 0; border-radius: 4px 4px 0 0; pointer-events: none; box-shadow: 0 0 0 2px rgba(0,0,0,0.35); }
+  .gpnet { position: absolute; inset: 0; background-color: rgba(255,255,255,0.04); background-image: linear-gradient(45deg, rgba(255,255,255,0.18) 1px, transparent 1px), linear-gradient(-45deg, rgba(255,255,255,0.18) 1px, transparent 1px); background-size: 14px 14px; }
+  .gpgrass { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: #2f6a24 repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 30px, transparent 30px 60px); border-top: 2px solid rgba(255,255,255,0.8); pointer-events: none; }
+  .gpdot { display: none; position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 4px solid var(--pc); box-shadow: 0 0 0 2px rgba(0,0,0,0.6), inset 0 0 0 2px rgba(0,0,0,0.4); }
+  .gpdot::before, .gpdot::after { content: ''; position: absolute; left: 50%; top: 50%; background: var(--pc); }
+  .gpdot::before { width: 64px; height: 3px; margin: -1.5px 0 0 -32px; } .gpdot::after { width: 3px; height: 64px; margin: -32px 0 0 -1.5px; }
+  .gpdot.locked { border-color: #7dff8a; } .gpdot.locked::before, .gpdot.locked::after { background: #7dff8a; }
+  .gpglove { display: none; position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 3px solid var(--pc); background: color-mix(in srgb, var(--pc) 28%, transparent); }
+  .gpglove span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 30px; }
+  .gpside { display: grid; grid-template-rows: auto 1fr; gap: 8px; touch-action: none; }
+  .gptime { text-align: center; font-size: clamp(28px, 8vmin, 54px); font-weight: 900; color: var(--gold); min-height: 1.1em; line-height: 1.1; }
+  .gpmsg { display: grid; place-items: center; text-align: center; font-weight: 900; font-size: clamp(18px, 4.5vmin, 28px); border-radius: 22px; background: rgba(255,255,255,0.05); border: 1px solid var(--line); padding: 8px; }
+  .gpside #gpgo { font-size: clamp(22px, 5vmin + 8px, 36px); border-radius: 22px; min-height: 90px; touch-action: none; }
+  @media (orientation: portrait) { .goalpad { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; } .gpzone { min-height: 30vh; } .gpside { min-height: 28vh; } }
   .sheet { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: flex-end; z-index: 20; }
   .sheet .in { background: var(--panel); width: 100%; border-radius: 22px 22px 0 0; padding: 18px 16px max(20px, env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
   .crop { width: min(80vw, 320px); aspect-ratio: 1; margin: 10px auto; touch-action: none; border-radius: 16px; overflow: hidden; }

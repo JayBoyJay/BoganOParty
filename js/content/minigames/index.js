@@ -30,6 +30,7 @@ const LIST = [
   ['football-boy', 'Football Boy'],
   ['hand-tennis', 'Hand Tennis'],
   ['the-strait', 'Riayatollah: The Strait'],
+  ['mk-doms-penalty-shootout', 'MK Doms - Penalty Shootout'],
 ];
 
 export const MINIGAMES = LIST.map(([id, name]) => ({ id, name }));
